@@ -1,8 +1,9 @@
+import { fetchShader } from "./nano-shaders.js";
 const batchPipelines = new WeakMap();
 
 export const NANO_A4B128_BLOCK_VALUES = 128;
 export const NANO_A4B128_BLOCK_BYTES = 68;
-export const NANO_A4B128_WGSL_URL = new URL("./nano-a4b128.wgsl", import.meta.url);
+const NANO_A4B128_WGSL_URL = "./nano-a4b128.wgsl";
 
 function roundToEven(value) {
   const floor = Math.floor(value);
@@ -147,7 +148,7 @@ export class A4B128GpuMatVec {
     let pipelinePromise = batchPipelines.get(this.device);
     if (!pipelinePromise) {
       pipelinePromise = (async () => {
-        const response = await fetch(NANO_A4B128_WGSL_URL);
+        const response = await fetchShader(NANO_A4B128_WGSL_URL);
         if (!response.ok) throw new Error(`Could not load batched A4B128 shader: ${response.status}`);
         const module = this.device.createShaderModule({ code: await response.text() });
         return this.device.createComputePipeline({ layout: "auto", compute: { module, entryPoint: "nanoA4B128BatchedMatVec" } });
@@ -179,7 +180,7 @@ export class A4B128GpuMatVec {
 export class A4B128VectorKernel {
   static async create(device) {
     if (!navigator.gpu) throw new Error("WebGPU is unavailable in this browser.");
-    const shader = await (await fetch(NANO_A4B128_WGSL_URL)).text();
+    const shader = await (await fetchShader(NANO_A4B128_WGSL_URL)).text();
     const module = device.createShaderModule({ code: shader });
     const pipeline = device.createComputePipeline({ layout: "auto", compute: { module, entryPoint: "nanoA4B128DequantizeVector" } });
     return new A4B128VectorKernel(device, pipeline);
@@ -203,7 +204,7 @@ export class A4B128VectorKernel {
 export class A4B128MatVecKernel {
   static async create(device) {
     if (!navigator.gpu) throw new Error("WebGPU is unavailable in this browser.");
-    const shader = await (await fetch(NANO_A4B128_WGSL_URL)).text();
+    const shader = await (await fetchShader(NANO_A4B128_WGSL_URL)).text();
     const module = device.createShaderModule({ code: shader });
     const pipeline = device.createComputePipeline({
       layout: "auto",
@@ -225,7 +226,7 @@ export class A4B128MatVecKernel {
 export class BF16MatVecKernel {
   static async create(device) {
     if (!navigator.gpu) throw new Error("WebGPU is unavailable in this browser.");
-    const shader = await (await fetch(NANO_A4B128_WGSL_URL)).text();
+    const shader = await (await fetchShader(NANO_A4B128_WGSL_URL)).text();
     const module = device.createShaderModule({ code: shader });
     const pipeline = device.createComputePipeline({
       layout: "auto",

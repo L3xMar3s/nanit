@@ -169,3 +169,9 @@ export class NanoWorkerClient {
     this.listeners.clear();
   }
 }
+
+/** Prepare cached GGUF ranges without allocating a GPU device. */
+export function createPrefetchWorker() {
+  const url = new URL("./prefetch.worker.js", import.meta.url);
+  return new Worker(url, { type: "module", name: "Nanit prefetch" });
+}

@@ -5,7 +5,7 @@ import {NanoV3ModelFile,BlobRangeSource,HttpRangeSource} from "./nano-v3-reader.
 
 // Index a single GGUF v3 in memory. All payload offsets still refer to the
 // input file. hybridBlocks and the WebGPU executor are shared with Nano.
-export async function openGGUF({file,url,options},signal){
+export async function openGGUF({file,url,options},signal,notify){
   if(!file&&options?.modelCache==="offline")throw Error("Offline GGUF requires a local file");
   const source=file?new BlobRangeSource(file):new HttpRangeSource(url,signal);
   if(!file)source.validateVersion=true;
@@ -43,6 +43,17 @@ export async function openGGUF({file,url,options},signal){
   }
   const manifest={model_metadata:meta,quantization:"NANO_GGML_PRESERVED",source_gguf_version:3,
     tensors,shards:[]};
+  // The range cache wraps this reader. Only a cache miss reaches it.
+  if (notify && !file) {
+    notify({type:"PROGRESS",phase:"weights",cache:options?.modelCache,backend:options?.backend,cpu:options?.backend==="wasm"});
+    const read=source.read.bind(source);
+    let announced=false;
+    source.read=(...args)=>{
+      if(!announced)notify({type:"PROGRESS",phase:"download",cpu:options?.backend==="wasm"});
+      announced=true;
+      return read(...args);
+    };
+  }
   const model=new NanoV3ModelFile(source,manifest,start,source.size-start);
   model.directGGUF=true;
   if(!file&&options?.backend!=="wasm")

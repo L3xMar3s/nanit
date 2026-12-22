@@ -1,3 +1,4 @@
+import { fetchShader } from "./nano-shaders.js";
 import { JSON_WORDS, packVocabulary, prepareJson } from "./nano-json.js";
 import { makeCompactor } from "./nano-compact.js";
 
@@ -7,7 +8,7 @@ export async function compileStreamPipelines(d, plan, eosId, probe = false) {
   const {hidden, ffn, theta, argmaxThreads, window, sinks, slots, visible, splits, words} = plan;
   const {headSize, queryWidth, kvWidth, transformQK, normalizeQK, ropeLayout, halfPanel} = plan;
   const q8 = plan.format === "q8", flash = plan.attention === "flash";
-  const pages = await fetch(new URL("./nano-pages.wgsl",import.meta.url));
+  const pages = await fetchShader("./nano-pages.wgsl");
   if (!pages.ok) throw Error("Failed to load KV page shader");
   const common = await pages.text();
   const layout = "const RING="+!!window+"; const SINKS="+sinks+"u; const PERIOD="+(slots-sinks)+
@@ -44,7 +45,7 @@ export async function compileStreamPipelines(d, plan, eosId, probe = false) {
     const THETA:f32 = ${theta};
   `;
   const compile = async (file, names, masked=false) => {
-    const response = await fetch(new URL(file, import.meta.url));
+    const response = await fetchShader(file);
     if (!response.ok) throw Error("Failed to load " + file);
     let code = await response.text();
     if (file.endsWith("nano-stream.wgsl")) {
@@ -61,7 +62,7 @@ export async function compileStreamPipelines(d, plan, eosId, probe = false) {
       code = code.replace("const ARG_THREADS = 256u;", "const ARG_THREADS = "+argmaxThreads+"u;");
     }
     if (watch && file.endsWith("nano-argmax.wgsl")) {
-      const ext=await fetch(new URL("./nano-stop.wgsl",import.meta.url));
+      const ext=await fetchShader("./nano-stop.wgsl");
       if(!ext.ok)throw Error("Cannot load EOS monitor");
       code=code.replace("let value = logits[i];","let value = candidate(i,logits[i]);")
         .replace("    selected[8u + selected[7]]", "    observe(bestIndices[0],bestValues[0]);\n    selected[8u + selected[7]]")
@@ -69,7 +70,7 @@ export async function compileStreamPipelines(d, plan, eosId, probe = false) {
       code+="\nconst PENALTY:f32="+policy.repetitionPenalty+"; const EOS_ID="+eosId+"u;\n"+await ext.text();
     }
     if (masked) {
-      const ext=await fetch(new URL("./nano-json.wgsl",import.meta.url));
+      const ext=await fetchShader("./nano-json.wgsl");
       if(!ext.ok)throw Error("Cannot load JSON transitions");
       if(!code.includes("if (value > best || (value == best && i < index))") || !code.includes("    selected[8u + selected[7]]"))
         throw Error("Incompatible JSON argmax shader");

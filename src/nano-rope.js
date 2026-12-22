@@ -1,9 +1,10 @@
-export const NANO_ROPE_WGSL_URL = new URL("./nano-rope.wgsl", import.meta.url);
+import { fetchShader } from "./nano-shaders.js";
+const NANO_ROPE_WGSL_URL = "./nano-rope.wgsl";
 
 /** Apply adjacent or split-half rotary position embedding using per-model parameters. */
 export class NanoRopeKernel {
   static async create(device) {
-    const source = await (await fetch(NANO_ROPE_WGSL_URL)).text();
+    const source = await (await fetchShader(NANO_ROPE_WGSL_URL)).text();
     const module = device.createShaderModule({ code: source });
     const pipeline = device.createComputePipeline({ layout: "auto", compute: { module, entryPoint: "nanoApplyRope" } });
     return new NanoRopeKernel(device, pipeline);

@@ -78,7 +78,7 @@ export function createLoader(options?: {
   workerUrl?: string | URL;
   /** Release the model when hidden and reload on return. Defaults to true. */
   releaseOnHidden?: boolean;
-  onEvent?: (event: { type: string; text?: string; message?: string; requestId?: string; phase?: string; completedBytes?: number; totalBytes?: number; completed?: number; total?: number; tokenCount?:number; firstTokenMs?:number|null; decodeMs?:number; backend?:string }) => void;
+  onEvent?: (event: { type: string; text?: string; message?: string; requestId?: string; phase?: string; completedBytes?: number; totalBytes?: number; downloadedBytes?: number; reusedBytes?: number; uploadedBytes?: number; completed?: number; total?: number; tokenCount?:number; firstTokenMs?:number|null; decodeMs?:number; backend?:string }) => void;
 }): Loader;
 
 /** Persisted GGUF ranges only. Does not release active models. */

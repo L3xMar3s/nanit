@@ -1,3 +1,4 @@
+import { fetchShader } from "./nano-shaders.js";
 import { NanoStream } from "./nano-stream.js";
 import { NanoGpuKvCache } from "./nano-kv-cache.js";
 
@@ -224,7 +225,7 @@ export class NanoExecutionGraph {
       }
       if (readbackArgmax) {
         if (!this.argmaxPipeline) {
-          const response = await fetch(new URL("./nano-argmax.wgsl", import.meta.url));
+          const response = await fetchShader("./nano-argmax.wgsl");
           if (!response.ok) throw new Error(`Could not load argmax shader: ${response.status}`);
           const module = this.device.createShaderModule({ code: await response.text() });
           this.argmaxPipeline = this.device.createComputePipeline({ layout: "auto", compute: { module, entryPoint: "argmax" } });

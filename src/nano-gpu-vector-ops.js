@@ -1,9 +1,10 @@
-export const NANO_GPU_VECTOR_OPS_WGSL_URL = new URL("./nano-gpu-vector-ops.wgsl", import.meta.url);
+import { fetchShader } from "./nano-shaders.js";
+const NANO_GPU_VECTOR_OPS_WGSL_URL = "./nano-gpu-vector-ops.wgsl";
 
 /** WGSL vector primitives for manifest-defined transformer graphs. */
 export class NanoGpuVectorOps {
   static async create(device) {
-    const source = await (await fetch(NANO_GPU_VECTOR_OPS_WGSL_URL)).text();
+    const source = await (await fetchShader(NANO_GPU_VECTOR_OPS_WGSL_URL)).text();
     const module = device.createShaderModule({ code: source });
     const rms = device.createComputePipeline({ layout: "auto", compute: { module, entryPoint: "nanoRmsNorm" } });
     const add = device.createComputePipeline({ layout: "auto", compute: { module, entryPoint: "nanoResidualAdd" } });

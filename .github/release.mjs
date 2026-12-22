@@ -11,7 +11,7 @@ const registry = await fetch('https://registry.npmjs.org/@thefridaylabs%2fnanit/
 assert.ok(registry.ok, 'Cannot read npm latest');
 const latest = await registry.json();
 assert.match(latest.gitHead, /^[0-9a-f]{40}$/);
-const files = ['src', 'docs', 'README.md', 'LICENSE', 'package.json'];
+const files = ['src', 'docs', 'build.mjs', 'package-lock.json', 'README.md', 'LICENSE', 'package.json'];
 if (git('rev-parse', 'origin/main') !== sha) {
   console.log('Skipped superseded commit');
 } else if (!git('diff', '--name-only', latest.gitHead, sha, '--', ...files)) {

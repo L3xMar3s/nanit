@@ -1,9 +1,10 @@
-export const NANO_ATTENTION_WGSL_URL = new URL("./nano-attention.wgsl", import.meta.url);
+import { fetchShader } from "./nano-shaders.js";
+const NANO_ATTENTION_WGSL_URL = "./nano-attention.wgsl";
 
 /** Grouped-query attention over GPU-resident keys and values for a single decode step. */
 export class NanoAttentionKernel {
   static async create(device) {
-    const source = await (await fetch(NANO_ATTENTION_WGSL_URL)).text();
+    const source = await (await fetchShader(NANO_ATTENTION_WGSL_URL)).text();
     const module = device.createShaderModule({ code: source });
     const pipelines = {
       scores: device.createComputePipeline({ layout: "auto", compute: { module, entryPoint: "nanoAttentionScores" } }),

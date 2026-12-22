@@ -1,21 +1,29 @@
 {
   "name": "@thefridaylabs/nanit",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "exports": {
-    "types": "./src/index.d.ts",
-    "default": "./src/index.js"
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./src/nano-worker-client.d.ts",
+      "default": "./dist/nano-worker-client.js"
+    }
   },
   "files": [
     "LICENSE",
+    "dist/*.js",
     "src/*.js",
     "src/*.wgsl",
     "src/architectures.json",
     "src/index.d.ts",
     "docs/nano-stream.md",
     "docs/graph.md",
-    "docs/runtime.md"
+    "docs/runtime.md",
+    "src/nano-worker-client.d.ts"
   ],
   "description": "Run Qwen3.5 GGUF models in the browser with WebGPU and WebAssembly. Stream tokens, call tools and validate JSON locally.",
   "author": "The Friday Labs (https://thefridaylabs.com)",
@@ -45,5 +53,13 @@
   "publishConfig": {
     "access": "public"
   },
-  "types": "./src/index.d.ts"
+  "types": "./src/index.d.ts",
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test"
+  }
 }

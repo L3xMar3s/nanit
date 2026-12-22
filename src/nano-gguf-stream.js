@@ -83,7 +83,9 @@ export async function streamWeights(file,tensors,limit,signal,progress,upload,up
     stats.bytes+=bytes.length;
     pendingUpload+=g.uploadBytes;
     stats.peakPendingBytes=Math.max(stats.peakPendingBytes,pendingUpload);
-    progress({type:"PROGRESS",phase:"model",completedBytes:g.end-file.payloadOffset,
+    progress({type:"PROGRESS",phase:"model",
+      reusedBytes:file.storage?.reusedBytes,downloadedBytes:file.storage?.downloadedBytes,
+      uploadedBytes:stats.bytes,completedBytes:g.end-file.payloadOffset,
       totalBytes:file.payloadBytes,message:"GGUF "+done+"/"+groups.length});
   }
   if(pendingUpload&&Number.isFinite(budget))await drain();

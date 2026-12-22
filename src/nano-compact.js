@@ -1,3 +1,4 @@
+import { fetchShader } from "./nano-shaders.js";
 import { protectedRows } from "./nano-chat-template.js";
 
 // Opt-in only. A single physical layout across all layers and KV heads keeps
@@ -34,7 +35,7 @@ export async function makeCompactor(w,state,query,tiles,alloc,constants) {
   const keep=Math.max(c.targetLen,Math.min(1024,p.context));
   const mask=new Uint32Array(p.context),counts=new Uint32Array(p.context+1);
   const pins=alloc(p.context,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST);
-  const response=await fetch(new URL("./nano-compact.wgsl",import.meta.url));
+  const response=await fetchShader("./nano-compact.wgsl");
   if(!response.ok) throw Error("Failed to load Nano KV compaction");
   const code=constants+`
     const CAP=${p.context}u;

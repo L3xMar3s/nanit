@@ -14,17 +14,12 @@ Inference runs on the visitor’s device. Model downloads and external tools can
 npm install @thefridaylabs/nanit
 ~~~
 
-Copy the worker, shaders and metadata into your app’s public directory. Repeat this step after SDK upgrades.
+Import the SDK from a browser entry point served over HTTPS or localhost. The worker includes the shaders, architecture metadata and license. Vite and Next.js emit the worker automatically. Keep the emitted asset on the same origin as your app and allow it in your Content Security Policy (`worker-src 'self'`).
 
-~~~sh
-node -e "require('node:fs').cpSync('node_modules/@thefridaylabs/nanit/src','public/nanit',{recursive:true})"
-node -e "require('node:fs').copyFileSync('node_modules/@thefridaylabs/nanit/LICENSE','public/nanit/LICENSE.txt')"
-~~~
-
-Serve the app over HTTPS or localhost. Run the following in a browser module. This example downloads the 2B model (about 1.21 GB) on demand.
+This example downloads the 2B model (about 1.21 GB) on demand.
 
 ~~~js
-import { createLoader } from "/nanit/index.js";
+import { createLoader } from "@thefridaylabs/nanit";
 
 const engine = createLoader({
   onEvent(event) {

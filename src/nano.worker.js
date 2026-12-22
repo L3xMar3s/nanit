@@ -131,7 +131,7 @@ async function handleMessage(data) {
           await new HttpRangeSource(data.url,controller.signal).read(0,4);
         gguf=new TextDecoder().decode(magic)==="GGUF";
       }
-      const model=gguf?await (await import("./nano-gguf.js")).openGGUF(data,controller.signal):
+      const model=gguf?await (await import("./nano-gguf.js")).openGGUF(data,controller.signal,postMessage):
         !cpu&&data.options?.architecture==="qwen35"?null:await acquireModel(data,controller.signal,postMessage);
       if(cpu&&model.metadata?.["general.architecture"]!=="qwen35")throw Error("Nano WASM requires Qwen3.5");
       if(!model||model.metadata?.["general.architecture"]==="qwen35"||model.directGGUF&&!cpu){
@@ -602,7 +602,9 @@ async function runPrompt({ requestId, messages, compacted, responseFormat, gener
       let compressed;
       const chat=generationOptions?.manageHistory&&state.qwen35;
       if(chat){
-        compressed=await compactHistory(messages,render,state.qwen35,maxTokens,controller.signal,
+        // Reserving the entire window for automatic output would summarize every turn.
+        const reserve=generationOptions?.untilEOS ? Math.min(512,Math.floor(state.qwen35.diagnostics.context/4)) : maxTokens;
+        compressed=await compactHistory(messages,render,state.qwen35,reserve,controller.signal,
           ()=>postMessage({type:"SUMMARIZING",requestId}));
       }
       const prompt=render(compressed?.messages??messages);

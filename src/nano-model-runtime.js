@@ -1,3 +1,4 @@
+import { fetchShader } from "./nano-shaders.js";
 import { A4B128MatVecKernel, A4B128VectorKernel, BF16MatVecKernel } from "./nano-a4b128.js";
 import { NanoGpuVectorOps } from "./nano-gpu-vector-ops.js";
 import { NanoExecutionGraph } from "./nano-execution-graph.js";
@@ -186,7 +187,7 @@ export class NanoGpuWeightStore {
       const projection = await this.projection(tensorName);
       if (tokenId >= projection.rows) throw new Error("Token ID is outside the embedding vocabulary.");
       if (!this.tokenGatherPipeline) {
-        const response = await fetch(new URL("./nano-token-embedding.wgsl", import.meta.url));
+        const response = await fetchShader("./nano-token-embedding.wgsl");
         if (!response.ok) throw new Error(`Could not load token embedding shader: ${response.status}`);
         const module = this.device.createShaderModule({ code: await response.text() });
         this.tokenGatherPipeline = this.device.createComputePipeline({ layout: "auto", compute: { module, entryPoint: "gather" } });
