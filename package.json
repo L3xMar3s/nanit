@@ -1,18 +1,21 @@
 {
   "name": "@thefridaylabs/nanit",
-  "version": "0.6.1",
+  "version": "0.6.2",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "exports": {
     "types": "./src/index.d.ts",
     "default": "./src/index.js"
   },
   "files": [
+    "LICENSE",
     "src/*.js",
     "src/*.wgsl",
     "src/architectures.json",
     "src/index.d.ts",
     "docs/nano-stream.md",
-    "docs/graph.md"
+    "docs/graph.md",
+    "docs/runtime.md"
   ],
   "description": "Run Qwen3.5 GGUF models in the browser with WebGPU and WebAssembly. Stream tokens, call tools and validate JSON locally.",
   "author": "The Friday Labs (https://thefridaylabs.com)",
@@ -20,7 +23,7 @@
     "type": "git",
     "url": "git+https://github.com/L3xMar3s/nanit.git"
   },
-  "homepage": "https://github.com/L3xMar3s/nanit#readme",
+  "homepage": "https://nanit.thefridaylabs.com/",
   "bugs": {
     "url": "https://github.com/L3xMar3s/nanit/issues"
   },
@@ -31,9 +34,16 @@
     "wasm",
     "browser",
     "local-inference",
-    "llm"
+    "llm",
+    "qwen3.5",
+    "webassembly",
+    "browser-ai",
+    "on-device-ai",
+    "tool-calling",
+    "structured-output"
   ],
   "publishConfig": {
     "access": "public"
-  }
+  },
+  "types": "./src/index.d.ts"
 }

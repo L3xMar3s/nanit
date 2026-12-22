@@ -1,0 +1,53 @@
+Nanit SDK License 1.0
+
+Copyright (c) 2026 The Friday Labs. All rights reserved.
+
+1. Scope
+This license covers the Nanit SDK code, shaders, metadata and documentation
+distributed with it (the SDK). The rights holders retain ownership of the
+SDK. You retain ownership of your independent application code.
+
+2. Permitted use
+You receive a worldwide, non-exclusive, royalty-free license to install,
+run, test and configure the SDK through its published interfaces for
+personal or commercial use. You may build, host, sell and charge for
+applications and services that integrate the SDK.
+
+You may make copies needed for development, backup, builds, hosting,
+caching and delivery to end users, including through a CDN. You may
+distribute the SDK as an integrated component of your application and
+allow users to run it as part of that application. Automated bundling,
+minification and similar build transformations are allowed only as needed
+for integration and only if they preserve SDK functionality and notices.
+
+Keep this license and the copyright notices with distributed copies.
+For browser delivery, make them accessible with the runtime files or in
+your application's third-party notices. No visible branding is required.
+
+3. Restrictions
+Except as permitted above or by separate written permission, you may not
+modify or create derivative works of the SDK, extract or reuse its code
+or shaders in another engine, or redistribute, sublicense, sell or offer
+the SDK or its components as a standalone product under any name.
+You may not claim authorship or imply endorsement by The Friday Labs.
+
+These restrictions do not limit rights that applicable law makes
+non-waivable or rights granted separately under hosting platform terms,
+including viewing and forking a public repository within GitHub.
+
+4. Third parties
+Third-party software, services and model weights, including wllama and
+Qwen models, retain their own terms. This license grants no rights to
+third-party materials or trademarks.
+
+5. Termination and warranty
+This license terminates if you breach its terms and fail to remedy the
+breach within 30 days of written notice. Upon termination stop using and
+distributing the SDK, subject to mandatory law.
+
+To the extent permitted by applicable law, the SDK is provided as is,
+without warranties, including merchantability, fitness for a particular
+purpose and non-infringement. To the same extent, the rights holders
+disclaim liability for damages arising from use of the SDK.
+
+For other permissions, contact lex@thefridaylabs.com.
