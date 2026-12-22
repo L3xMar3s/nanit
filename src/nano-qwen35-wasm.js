@@ -1,4 +1,5 @@
 import {digest} from "./nano-storage.js";
+import {repeatedParagraph} from "./nano-paragraph-guard.js";
 // The preserved Nano payload is already laid out in GGML blocks. Rebuild only
 // the small directory required by llama.cpp. Blob slices keep weights file-backed.
 export function ggufView(model){
@@ -149,25 +150,33 @@ export async function loadCpu(model,options,signal,assets){
     const cache=reuse;
     reuse=false;
     const {temperature=0,seed=42,topK=40,topP=1}=session?.sampling??{};
-    await engine.createCompletion({prompt,temperature,seed,...(temperature?{top_k:topK,top_p:topP,min_p:0}:{}),stream:true,abortSignal:abort,
+    const localAbort=new AbortController();
+    const cancel=()=>localAbort.abort();
+    abort.throwIfAborted();
+    abort.addEventListener("abort",cancel,{once:true});
+    let paragraphRepeat=false;
+    try { await engine.createCompletion({prompt,temperature,seed,...(temperature?{top_k:topK,top_p:topP,min_p:0}:{}),stream:true,abortSignal:localAbort.signal,
       max_tokens:Math.min(maxTokens,context-length),cache_prompt:cache,
       onData:chunk=>{
         const choice=chunk.choices[0];
         if(choice?.text){
           first??=performance.now();
+          if(paragraphRepeat)return;
           text+=choice.text;
           emit({text:choice.text});
+          if(repeatedParagraph(text)){paragraphRepeat=true;localAbort.abort();return;}
         }
         reason=choice?.finish_reason??reason;
         timings=chunk.timings??timings;
-      }});
+      }}); } catch(error) { if(!paragraphRepeat||abort.aborted)throw error; }
+    finally { abort.removeEventListener("abort",cancel); }
     abort.throwIfAborted();
     const end=performance.now();
-    reuse=options.cpuCache!==false;
+    reuse=!paragraphRepeat&&options.cpuCache!==false;
     // OpenAI streaming provides text, not the original sampled IDs.
     const tokenIds=await engine.tokenize(text,{parseSpecial:false});
     const decodeMs=first===null?0:end-first;
-    const stopReason=reason==="stop"?"eos":length+tokenIds.length>=context?"context":"length";
+    const stopReason=paragraphRepeat?"repeated_paragraph":reason==="stop"?"eos":length+tokenIds.length>=context?"context":"length";
     return {text,tokenIds,tokenIdSource:"retokenized",tokenCount:tokenIds.length,promptTokenCount:length,
       reusedTokens:timings?.cache_n??0,stopReason,lastStopTokenId:null,
       firstTokenMs:first===null?null:first-start,totalMs:end-start,decodeMs,

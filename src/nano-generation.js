@@ -1,4 +1,5 @@
 import { jsonConstraint } from "./nano-json.js";
+import { repeatedParagraph } from "./nano-paragraph-guard.js";
 
 /** Run prefill and greedy decoding using a stateful execution graph. */
 export async function generateNano({ responseFormat, requestedBurst, compacted=false, ranges, prompt, tokenizer, weights, graph, eosTokenId, maxTokens = 128, signal, onPrefill = () => {}, onToken = () => {} }) {
@@ -175,6 +176,7 @@ export async function generateNano({ responseFormat, requestedBurst, compacted=f
       const text = decoded.slice(emitted.length, end);
       emitted = decoded.slice(0, end);
       onToken({ tokenId, text, count: generated.length });
+      if (!constraint && repeatedParagraph(emitted)) { stopReason = "repeated_paragraph"; break; }
       if (stopAt !== undefined) { stopReason = "stop_string"; lastStopTokenId = tokenId; break; }
     } else {
       onToken({ tokenId, text: "", count: generated.length });

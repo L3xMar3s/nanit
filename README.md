@@ -4,7 +4,7 @@
 
 Nanit is a browser inference SDK by [The Friday Labs](https://thefridaylabs.com/). It runs Qwen3.5 GGUF models with WebGPU, streams tokens to your UI and can fall back to WebAssembly on CPU for smaller models.
 
-[Quickstart](#quickstart) � [Models on Hugging Face](https://huggingface.co/LexMares/Nanit-Qwen3.5-GGUF) � [TypeScript API](src/index.d.ts) � [Report an issue](https://github.com/L3xMar3s/nanit/issues)
+[Quickstart](#quickstart) · [Models on Hugging Face](https://huggingface.co/LexMares/Nanit-Qwen3.5-GGUF) · [TypeScript API](src/index.d.ts) · [Report an issue](https://github.com/L3xMar3s/nanit/issues)
 
 **Enjoying Nanit? [Star the project on GitHub](https://github.com/L3xMar3s/nanit) to help other developers discover local inference.**
 
@@ -13,7 +13,7 @@ Nanit is a browser inference SDK by [The Friday Labs](https://thefridaylabs.com/
 Install the SDK from GitHub with npm. From your app directory, copy the runtime into a public folder so the browser can resolve the worker, shaders and metadata.
 
 ~~~sh
-npm install https://github.com/L3xMar3s/nanit/archive/refs/tags/v0.6.0.tar.gz
+npm install https://github.com/L3xMar3s/nanit/archive/refs/tags/v0.6.1.tar.gz
 node -e "require('node:fs').cpSync('node_modules/@thefridaylabs/nanit/src','public/nanit',{recursive:true})"
 ~~~
 
@@ -53,8 +53,8 @@ The SDK contains no model weights or UI. Remote hosts receive download requests.
 
 ## Browser API
 
-For dense Qwen3.5, chat accepts temperature (0–2, default greedy 0), topK
-(1–64, default 40), topP (0.001–1, default 1), seed (0–2147483647), maxTokens,
+For dense Qwen3.5, chat accepts temperature (0â€“2, default greedy 0), topK
+(1â€“64, default 40), topP (0.001â€“1, default 1), seed (0â€“2147483647), maxTokens,
 burstSize (GPU 1, 4 or 8) and manageHistory. Tools and JSON output are exclusive.
 Check tool arguments in your app before executing them.
 
@@ -162,7 +162,7 @@ The example budgets are optional. The GPU budget covers graph buffers and expert
 
 Routing uses the GGUF metadata prefix and tensor directory. A single GGUF must have supported codecs, separate gate/up/down expert matrices, an F32 router, normalized softmax top-k, compatible split-half GQA with Q/K RMSNorm and compatible byte BPE/ChatML. Hybrid recurrent blocks and optional shared experts are supported. Other attention variants, fused expert matrices, grouped routing and arbitrary tokenizers are outside this implementation.
 
-Set `moe.routing` to `"dynamic"` to refresh the expert pool for each prefill batch. The last batch gives priority to the last query’s top-k experts. Decode keeps this final pool fixed. Every refresh reads the router once per MoE layer and can incur substantial weight transfers. This experimental option is intended for quality comparisons.
+Set `moe.routing` to `"dynamic"` to refresh the expert pool for each prefill batch. The last batch gives priority to the last queryâ€™s top-k experts. Decode keeps this final pool fixed. Every refresh reads the router once per MoE layer and can incur substantial weight transfers. This experimental option is intended for quality comparisons.
 
 With the default `"prefix"` policy, when all experts fit, the graph uses them directly. Otherwise it ranks the full router at each layer over the first prompt chunk (up to 32 tokens), transfers only missing rows, and restricts subsequent routing to the resident set. This approximation can change answers, especially for long prompts sharing a common prefix. It does not use a trained predictor. The worker reports slot reuse, uploaded bytes, RAM hits and router readbacks on each response.
 
@@ -192,7 +192,7 @@ Replay uses the original logged logits with a fixed one-sample transfer delay. V
 
 Use `moe: {routing: "prefix", predictor: "geometry"}` to test a training-free policy. It also supports dynamic prefill. The original weights and live router stay unchanged. Exact routing has no speculative policy.
 
-At startup, 32 deterministic sign probes estimate each router’s effective top-k support. The allocator redistributes the same number of slots among layers with equal expert sizes, subject to the binding limit and the model’s top-k. Inspect `diagnostics.expertPool.layerSlots` for actual layer capacities. The scalar `slots` remains the uniform budget before redistribution. These probes are a proxy for variability, not measurements on user prompts.
+At startup, 32 deterministic sign probes estimate each routerâ€™s effective top-k support. The allocator redistributes the same number of slots among layers with equal expert sizes, subject to the binding limit and the modelâ€™s top-k. Inspect `diagnostics.expertPool.layerSlots` for actual layer capacities. The scalar `slots` remains the uniform budget before redistribution. These probes are a proxy for variability, not measurements on user prompts.
 
 Every eight decode tokens WGSL samples two consecutive router inputs and scores. It extrapolates one step, measures distance to the score boundary of the current kth expert, and computes upper and lower bounds from router row norms. The radius is the RMS change per activation component. It describes a hypothetical neighborhood and can underestimate the next displacement. A candidate is ineligible for speculative transfer if at least k lower bounds exceed its upper bound. This never prunes the live router. Transfers are asynchronous and can arrive after the predicted step. The priority vector shares the existing burst readback with router scores. No DQN is loaded.
 
@@ -200,7 +200,7 @@ Every eight decode tokens WGSL samples two consecutive router inputs and scores.
 
 ### Teacher-guided expert ranking
 
-The experimental `moe: {routing: "dynamic", predictor: "dqn-teacher"}` policy scores the current batch using its router mass, a recent window or a running average. It keeps the final query’s top-k mandatory during dynamic prefill. During burst decode the same policy ranks asynchronous replacements. The network stays frozen during inference. Neither the router nor model weights change.
+The experimental `moe: {routing: "dynamic", predictor: "dqn-teacher"}` policy scores the current batch using its router mass, a recent window or a running average. It keeps the final queryâ€™s top-k mandatory during dynamic prefill. During burst decode the same policy ranks asynchronous replacements. The network stays frozen during inference. Neither the router nor model weights change.
 
 From the runtime root, run `python evals/moe-teacher.py` with the original unrestricted reference traces under `reports/moe-e1`, then `node evals/moe-teacher.mjs`. Five traces train the cache policy and two select the checkpoint. The final layer is excluded from training because the reference retained only its last prompt row. The reward measures future top-k mass over up to eight tokens with a penalty for sacrificing current mass. Replay uses a 27-slot budget and scores a full selection, so it cannot predict actual asynchronous transfer latency or answer accuracy.
 
@@ -208,7 +208,7 @@ Set `MOE_ROUTING=dynamic` and `MOE_PREDICTOR=dqn-teacher` for both `python evals
 
 ### Full-router quality checks
 
-Use `moe: {routing: "exact"}` to require the original router’s global top-k at every layer during both prefill and decode. If the pool holds the entire model, normal full-resident inference continues. Otherwise prefill batches are capped at `floor(slots / active)`. The worker reads router logits for each routed layer, loads missing weights, checks membership and resumes that layer. Failure to load a required expert aborts inference. Decode uses one token at a time. Fixed-pool timestamp replay is unavailable in this mode. This can be orders of magnitude slower than prefix routing. Floating-point differences between runtimes can still change output.
+Use `moe: {routing: "exact"}` to require the original routerâ€™s global top-k at every layer during both prefill and decode. If the pool holds the entire model, normal full-resident inference continues. Otherwise prefill batches are capped at `floor(slots / active)`. The worker reads router logits for each routed layer, loads missing weights, checks membership and resumes that layer. Failure to load a required expert aborts inference. Decode uses one token at a time. Fixed-pool timestamp replay is unavailable in this mode. This can be orders of magnitude slower than prefix routing. Floating-point differences between runtimes can still change output.
 
 For exact mode, optionally set `moe: {routing: "exact", predictor: "dqn"}`. An experimental online cache policy learns from subsequent router hits. It can retain recent or frequent experts or load one extra candidate during the current transfer for possible use on the next decode step. Required experts always outrank these choices. Extra transfers can increase latency. Training state lasts for the lifetime of the loaded graph. The response includes `expertCache.predictor` counters. A prediction counts as a hit if the next query at that layer requires the candidate.
 
@@ -233,3 +233,7 @@ a different model. CPU defaults depend on reported cores and memory. Set
 `context` and `cpuThreads` to override them. Multiple threads require
 cross-origin isolation. Use `wasmBase` for same-origin wllama 4.0.0 files
 or allow the default jsDelivr assets.
+
+### Repeated paragraphs
+
+Generation stops with `repeated_paragraph` when the current paragraph matches a previous paragraph of at least 80 characters after whitespace normalization. Paragraphs are separated by blank lines. The matching text may already be visible in the stream. Intentional repeats can also trigger this guard.

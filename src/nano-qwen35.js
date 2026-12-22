@@ -12,6 +12,7 @@ import {kernel,codecNames,matvec,gather,row128,dense,lowRank,combine} from "./na
 import {hybridKernels} from "./nano-qwen35-kernels.js";
 import {a4Rows,hybridBlocks} from "./nano-qwen35-blocks.js";
 import {NanoV3ModelFile} from "./nano-v3-reader.js";
+import {repeatedParagraph} from "./nano-paragraph-guard.js";
 
 function config(meta,context,plan,moe){
   const read=k=>meta[meta["general.architecture"]+"."+k];
@@ -1196,7 +1197,7 @@ async function build(model,device,c,limit,options,signal,progress){
     const checkpoint=session&&session.manageHistory!==false&&snapshots.length?Math.max(0,Math.floor((tokens.length-10)/chunk)*chunk):0;
     const reusedTokens=prefix.length<=checkpoint&&prefix.every((id,i)=>tokens[i]===id)?prefix.length:0;
     prefix=[];
-    let first=null,pos=reusedTokens,text="",stop=null,loopPeriod=0;
+    let first=null,pos=reusedTokens,text="",stop=null,loopPeriod=0,paragraphRepeat=false;
     session?.progress?.(pos,tokens.length);
     const accept=batch=>{
       for(const id of batch){
@@ -1206,6 +1207,7 @@ async function build(model,device,c,limit,options,signal,progress){
         let full;
         try{full=tokenizer.decode(out);}catch{continue;}
         emit({text:full.slice(text.length),tokenId:id,count:out.length});text=full;
+        if(repeatedParagraph(full)){paragraphRepeat=true;stop=-1;break;}
       }
     };
     while(pos<tokens.length){
@@ -1489,7 +1491,7 @@ async function build(model,device,c,limit,options,signal,progress){
     if(checkpoint&&!abort?.aborted)prefix=tokens.slice(0,checkpoint);
     return {text,...(loopPeriod?{loopPeriod}:{}),...(pool?{expertCache}:{}),promptTokenCount:tokens.length,reusedTokens,burstSize:burst,totalMs:now-start,decodeMs:first===null?0:now-first,tokenIds:out,tokenCount:out.length,firstTokenMs:first===null?null:first-start,
       tokensPerSecond:first===null?0:1000*Math.max(0,out.length-1)/(now-first),
-      stopReason:stop!==null?"eos":out.length>=maxTokens?"length":"context",lastStopTokenId:stop};
+      stopReason:paragraphRepeat?"repeated_paragraph":stop!==null?"eos":out.length>=maxTokens?"length":"context",lastStopTokenId:paragraphRepeat?null:stop};
   }
   // Experimental only. Replay a short greedy chain, alternating whole
   // passes and timestamped sections. Never run this inside generate().
