@@ -1,0 +1,4 @@
+{
+  "llama": { "rope": "adjacent", "normalizeQK": false },
+  "qwen3": { "rope": "neox", "toolFormat": "chatml", "normalizeQK": true, "assistantPrefix": "<think>\n\n</think>\n\n" }
+}
