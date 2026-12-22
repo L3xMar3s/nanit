@@ -1,0 +1,65 @@
+name: Publish Nanit to npm
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'docs/**'
+      - 'package.json'
+      - 'README.md'
+      - 'LICENSE'
+      - '.github/workflows/publish.yml'
+      - '.github/release.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nanit-npm
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'L3xMar3s/nanit' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Validate SDK
+        run: |
+          npm install --global npm@11.19.0 --ignore-scripts
+          node --test
+          node --input-type=module -e "import { createLoader } from './src/index.js'; if(typeof createLoader !== 'function') process.exit(1)"
+          npm pack --dry-run --ignore-scripts
+      - name: Check published commit and select version
+        id: release
+        run: node .github/release.mjs
+      - name: Publish with npm trusted publishing
+        if: steps.release.outputs.version != ''
+        run: npm publish --access public --provenance --ignore-scripts --registry=https://registry.npmjs.org/
+      - name: Confirm registry version
+        if: steps.release.outputs.version != ''
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          for i in {1..48}; do
+            if [ "$(npm view "@thefridaylabs/nanit@$VERSION" gitHead --prefer-online --fetch-retries=0)" = "$GITHUB_SHA" ]; then
+              echo "Published @thefridaylabs/nanit@$VERSION" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Check npm processing status before retrying."
+          exit 1
