@@ -1,6 +1,6 @@
 {
   "name": "@thefridaylabs/nanit",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "exports": {
@@ -25,7 +25,7 @@
     "docs/runtime.md",
     "src/nano-worker-client.d.ts"
   ],
-  "description": "Run Qwen3.5 GGUF models in the browser with WebGPU and WebAssembly. Stream tokens, call tools and validate JSON locally.",
+  "description": "Run compatible Llama 3, SmolLM2, Qwen3 and Qwen3.5 GGUF models in the browser with WebGPU and WebAssembly. Stream tokens, call tools and validate JSON locally.",
   "author": "The Friday Labs (https://thefridaylabs.com)",
   "repository": {
     "type": "git",

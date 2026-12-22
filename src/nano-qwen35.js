@@ -21,14 +21,18 @@ function config(meta,context,plan,moe){
     eps:read("attention.layer_norm_rms_epsilon"),rotary:read("rope.dimension_count"),theta:read("rope.freq_base"),
     groups:read("ssm.group_count"),values:read("ssm.time_step_rank"),dim:read("ssm.state_size"),conv:read("ssm.conv_kernel"),
     context:context??Math.min(4096,read("context_length"))};
-  if(moe?.plain){
+  if(plan?.decoder){
+    const {dk,kv,theta,rotary}=plan.decoder;
+    Object.assign(c,{dk,kv,theta,rotary});
+  }
+  if(moe?.plain||plan?.decoder){
     // No recurrent layers. Only the attention kernels use this configuration.
     Object.assign(c,{groups:1,values:1,dim:128,conv:1,rotary:c.rotary??c.dk});
   }
   if(Object.values(c).some(x=>!Number.isFinite(x)||x<=0)||c.dim!==128||c.heads%c.kv||
      c.values%c.groups||c.rotary%2||c.rotary>c.dk||!Number.isInteger(c.context)||c.context>read("context_length"))
-    throw Error("Unsupported Qwen3.5 dimensions or context");
-  return {...c,plan,moe};
+    throw Error("Unsupported decoder dimensions or context");
+  return {...c,plan,moe,plain:!!(moe?.plain||plan?.decoder),decoder:plan?.decoder};
 }
 
 // Two long adjacent spans or three short ones, at least 12 tokens total.
@@ -44,7 +48,7 @@ export function repeatedTail(ids){
   return 0;
 }
 
-export async function loadQwen35(source,options={},signal,progress=()=>{}){
+export async function loadDecoder(source,options={},signal,progress=()=>{}){
   const routed=source instanceof NanoV3ModelFile&&source.directGGUF&&isMoE(source.metadata);
   const model=source instanceof NanoV3ModelFile?hybridBlocks(source,signal,routed):await openMixed(source,signal);
   const moe=routed?expertPlan(model):null;
@@ -92,7 +96,7 @@ export async function loadQwen35(source,options={},signal,progress=()=>{}){
   const limit=Math.min(adapter.limits.maxStorageBufferBindingSize,adapter.limits.maxBufferSize,256<<20);
   if(adapter.limits.maxComputeInvocationsPerWorkgroup<128||adapter.limits.maxComputeWorkgroupSizeX<128||
      adapter.limits.maxStorageBuffersPerShaderStage<8||limit<8*c.context*c.kv*c.dk)
-    throw gpuFailure("Insufficient WebGPU limits for requested Qwen3.5 context");
+    throw gpuFailure("Insufficient WebGPU limits for requested context");
   if(options.profileStages&&!adapter.features.has("timestamp-query"))throw Error("GPU timestamps unavailable");
   const features=options.profileStages?["timestamp-query"]:[];
   const request=async requiredFeatures=>{
@@ -119,7 +123,7 @@ async function build(model,device,c,limit,options,signal,progress){
   const {width,ff,layers,heads,dk,kv,dim,groups,values,context}=c;
   const {meta,tensors}=model;
   const {moe}=c;
-  const tokenizer=new NanoTokenizer(moe&&meta["tokenizer.ggml.pre"]!=="qwen35"?meta:{...meta,"tokenizer.ggml.pre":"qwen2"});
+  const tokenizer=new NanoTokenizer(c.decoder||moe&&meta["tokenizer.ggml.pre"]!=="qwen35"?meta:{...meta,"tokenizer.ggml.pre":"qwen2"});
   const queue=device.queue, usage=GPUBufferUsage;
   const depth=options.depthGate;
   const exact=model.format==="NANO_GGML_PRESERVED";
@@ -135,6 +139,7 @@ async function build(model,device,c,limit,options,signal,progress){
   const correction=moe&&options.moe?.residualCorrection===true&&options.moe?.routing!=="exact";
   const overlap=exact&&!depth&&!sliding&&!rollback&&!correction&&options.overlap!==false;
   const codes={...hybridKernels(c,fast,exact&&!depth),dense};
+  if(c.plain)for(const key of ["convolution","l2","recurrent","gated"])delete codes[key];
   if(moe)Object.assign(codes,moeKernels(moe));
   if(overlap)codes.chain=kernel("S:uw","if(l==0u){let n=S[1];S[0]+=n;S[2]=S[2u+n];S[1]=0u;}");
   const tied=c.plan?.tied??((native||model.format==="Q4_0")&&!tensors.has("output.weight"));
@@ -368,7 +373,7 @@ async function build(model,device,c,limit,options,signal,progress){
   const T=vec(64);
   const tensor=name=>{
     const t=tensors.get(name);
-    if(!t)throw Error("Missing Qwen3.5 tensor "+name);
+    if(!t)throw Error("Missing model tensor "+name);
     return t;
   };
   function uploadRows(t,data){
@@ -489,7 +494,8 @@ async function build(model,device,c,limit,options,signal,progress){
     }
     if(input)dispatch(list,lora?"combineLora":"combine",[partial,output,...extra],Math.ceil(rows/128));
   }
-  const q=vec(heads*dk*(moe?.plain?1:2)),k=vec(kv*dk),v=vec(kv*dk),qRot=vec(heads*dk),att=vec(heads*dk);
+  const factors=c.decoder?.factors?await raw("rope_freqs.weight",c.rotary/2):null;
+  const q=vec(heads*dk*(c.plain?1:2)),k=vec(kv*dk),v=vec(kv*dk),qRot=vec(heads*dk),att=vec(heads*dk);
   const scores=vec(context*heads);
   const channel=(2*groups+values)*dim;
   const mixed=vec(channel),convolved=vec(channel),z=vec(values*dim),a=vec(values),b=vec(values);
@@ -560,15 +566,17 @@ async function build(model,device,c,limit,options,signal,progress){
     }else{
       await mv("attn_q",q);await pair("attn_k",k,"attn_v",v);
       const cache=memory(context*kv*dk*2);
-      add("rope",[q,k,v,await weight("attn_q_norm",dk),await weight("attn_k_norm",dk),state,qRot,cache],heads+kv);
+      const rotaryWeights=c.decoder&&!c.decoder.normalized ? (factors?[factors]:[]) :
+        [await weight("attn_q_norm",dk),await weight("attn_k_norm",dk)];
+      add("rope",[q,k,v,...rotaryWeights,state,qRot,cache],heads+kv);
       add("scores",[qRot,cache,scores,state],0);
-      add("attention",moe?.plain?[scores,cache,state,att]:[scores,cache,q,state,att],heads);
+      add("attention",c.plain?[scores,cache,state,att]:[scores,cache,q,state,att],heads);
       await mv("attn_output",projected,att);
     }
-    const post=await weight("post_attention_norm",width);
+    const post=await weight(c.decoder?"ffn_norm":"post_attention_norm",width);
     if(fast)add("residualNorm",[x,projected,post,norm],1);
     else{
-      add("add",[x,projected],width/128);
+      add("add",[x,projected],Math.ceil(width/128));
       add("norm",[x,post,norm],1);
     }
     mark("attentionRecurrentNorm");
@@ -591,7 +599,7 @@ async function build(model,device,c,limit,options,signal,progress){
         if(bank.gated){
           add("dense",[await weight("ffn_gate_inp_shexp",width),norm,sharedGate],1);
           add("sharedMix",[x,projected,sharedGate],width/128);
-        }else add("add",[x,projected],width/128);
+        }else add("add",[x,projected],Math.ceil(width/128));
       }
       continue;
     }
@@ -600,7 +608,7 @@ async function build(model,device,c,limit,options,signal,progress){
     mark("gateUpSilu");
     await mv("ffn_down",projected,gate);
     if(fast&&i+1<layers)add("residualNorm",[x,projected,await raw(`blk.${i+1}.attn_norm.weight`,width),norm],1);
-    else add("add",[x,projected],width/128);
+    else add("add",[x,projected],Math.ceil(width/128));
     mark("downResidual");
     if(depth&&i===11){
       capture=false;
@@ -627,7 +635,7 @@ async function build(model,device,c,limit,options,signal,progress){
       add("guard_depthMix",[x,saved,params,routeState],width/128);
       mark("adaptiveDepth");
     }
-    progress({type:"PROGRESS",phase:"runtime",message:`Qwen3.5 GPU ${i+1}/${layers}`});
+    progress({type:"PROGRESS",phase:"runtime",message:`${meta["general.architecture"]} GPU ${i+1}/${layers}`});
   }
   dispatch(last,"norm",[x,await raw("output_norm.weight",width),norm],1);
   await matrix(tied?"token_embd.weight":"output.weight",norm,logits,last);
@@ -1082,6 +1090,9 @@ async function build(model,device,c,limit,options,signal,progress){
     return {...stats,ramBytes:pool.bytes,cursor};
   }
   const stops=new Set([meta["tokenizer.ggml.eos_token_id"],tokenizer.ids.get("<|im_end|>"),tokenizer.ids.get("<|endoftext|>")]);
+  if(c.decoder?.chat==="llama3"){
+    for(const key of ["<|end_of_text|>","<|eot_id|>","<|eom_id|>"])if(tokenizer.ids.has(key))stops.add(tokenizer.ids.get(key));
+  }
   const burst=strict?1:options.burst??4;
   if(![1,4,8].includes(burst))throw Error("Invalid burst");
   async function generate(prompt,maxTokens,abort,emit=()=>{},session=null){
@@ -1113,12 +1124,15 @@ async function build(model,device,c,limit,options,signal,progress){
     const strict=checking||(unrestricted&&poolBudget.slots<moe.total);
     const dynamic=strict||options.moe?.routing==="dynamic";
     const chunk=strict?Math.min(batchSize,Math.floor(poolBudget.slots/moe.active)):batchSize;
-    const burst=strict?1:session?.burstSize??options.burst??4;
+    if(c.decoder?.chat==="llama3"){
+    for(const key of ["<|end_of_text|>","<|eot_id|>","<|eom_id|>"])if(tokenizer.ids.has(key))stops.add(tokenizer.ids.get(key));
+  }
+  const burst=strict?1:session?.burstSize??options.burst??4;
     if(![1,4,8].includes(burst))throw Error("Invalid burst size");
     const sampling=session?.sampling;
     outputOps=last;
     if(sampling?.temperature>0&&sampling.topK>1){
-      if(!params)throw Error("Sampling requires a dense Qwen3.5 model");
+      if(!params)throw Error("Sampling requires a dense model");
       const data=new Uint32Array([0,sampling.topK,0,sampling.seed]);
       const floats=new Float32Array(data.buffer);
       floats[0]=sampling.temperature;floats[2]=sampling.topP;
@@ -1553,5 +1567,6 @@ async function build(model,device,c,limit,options,signal,progress){
   }
   return {device,tokenizer,generate,meta,reset:()=>{prefix=[];},depthCount:depth?depthCount:undefined,profileDecode:options.profileStages?profileDecode:undefined,dispose:()=>{pool?.clear();device.destroy();},
     diagnostics:{...(pool?{expertPool:poolBudget,tuning}:{}),stream:stream?.stats,format:model.format,ffWidth:ff,ffWidths:[...ffn.keys()],width,layers,heads,kv,tied,
+      headSize:c.dk,rotaryDimensions:c.rotary,ropeLayout:c.decoder?.adjacent?"adjacent":"split",qkNorm:c.decoder?.normalized??true,
       recurrentLayers:c.plan?.layers.filter(l=>l.recurrent).length,payloadBytes:model.size,bytes:bytes+stageBytes*stagesOut.length,codecs:[...codecs],adapterCount,dispatches:body.length+last.length,burst,context,batchSize}};
 }

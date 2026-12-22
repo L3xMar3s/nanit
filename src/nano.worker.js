@@ -133,23 +133,23 @@ async function handleMessage(data) {
       }
       const model=gguf?await (await import("./nano-gguf.js")).openGGUF(data,controller.signal,postMessage):
         !cpu&&data.options?.architecture==="qwen35"?null:await acquireModel(data,controller.signal,postMessage);
-      if(cpu&&model.metadata?.["general.architecture"]!=="qwen35")throw Error("Nano WASM requires Qwen3.5");
-      if(!model||model.metadata?.["general.architecture"]==="qwen35"||model.directGGUF&&!cpu){
+      if(cpu&&!model.decoder&&model.metadata?.["general.architecture"]!=="qwen35")throw Error("CPU backend requires a supported dense GGUF or preserved Qwen3.5 model");
+      if(!model||model.metadata?.["general.architecture"]==="qwen35"||model.directGGUF){
         const options=data.options??{};
 
         if(!cpu && !options.buildShard && !options.profileStages && !options.moe && !options.lora &&
-          model?.metadata?.["general.architecture"]==="qwen35" && model.manifest?.quantization==="NANO_GGML_PRESERVED")
+          (model?.decoder||model?.metadata?.["general.architecture"]==="qwen35") && model.manifest?.quantization==="NANO_GGML_PRESERVED")
           fallbackModel=model;
         const started=performance.now();
         const qwen35=cpu
           ?await (await import("./nano-qwen35-wasm.js")).loadCpu(model,options,controller.signal,
             {module:WLLAMA_MODULE_URL,wasm:WLLAMA_WASM_URL})
-          :await (await import("./nano-qwen35.js")).loadQwen35(model??data.file??data.url,options,controller.signal,postMessage);
+          :await (await import("./nano-qwen35.js")).loadDecoder(model??data.file??data.url,options,controller.signal,postMessage);
         device=qwen35.device;
         controller.signal.throwIfAborted();
         const weights={graph:qwen35,chatLimit:options.maxTokens??128,dispose:qwen35.dispose};
-        const state={qwen35,weights,device,tokenizer:qwen35.tokenizer,model:{metadata:qwen35.meta},
-          graph:{chat:{assistantPrefix:"<think>\n\n</think>\n\n"}},chatReady:true,systemPrompt:options.systemPrompt};
+        const state={qwen35,weights,device,decoder:model?.decoder,tokenizer:qwen35.tokenizer,model:{metadata:qwen35.meta},
+          graph:{chat:{assistantPrefix:model?.decoder?.assistantPrefix??"<think>\n\n</think>\n\n"}},chatReady:true,systemPrompt:options.systemPrompt};
         nanoGraphState=state;
         device?.lost.then(info=>{
           if(nanoGraphState!==state||info.reason==="destroyed")return;
@@ -158,7 +158,7 @@ async function handleMessage(data) {
           const event={type:"DEVICE_LOST",message:info.message};
           if(shared)shared.invalidate(event);else postMessage(event);
         });
-        postMessage({type:"NANO_GRAPH_READY",requestId:data.requestId,architecture:qwen35.meta["general.architecture"],toolFormat:"chatml",
+        postMessage({type:"NANO_GRAPH_READY",requestId:data.requestId,architecture:qwen35.meta["general.architecture"],toolFormat:model?.decoder?.chat==="llama3"?null:"chatml",
           gpuPlan:null,modelName:qwen35.meta["general.name"],runtime:cpu?"Nano via wllama "+WLLAMA_VERSION:"Nano "+qwen35.diagnostics.format,backend:cpu?"WASM CPU":"WebGPU",
           payloadBytes:qwen35.diagnostics.payloadBytes,shardCount:model?.manifest.shards.length??1,sourceFormat:gguf?"gguf":"nano",storage:model?.storage,cache:"direct",warmupMs:performance.now()-started,
           diagnostics:qwen35.diagnostics});
@@ -594,7 +594,7 @@ async function runPrompt({ requestId, messages, compacted, responseFormat, gener
       }
       postMessage({type:"PREPARING",requestId});
       const ranges=state.weights.plan?.kvCompaction ? [] : undefined;
-      const render=items=>formatNanoChat(items,state.model.metadata?.["tokenizer.chat_template"],ranges)+(state.graph.chat?.assistantPrefix??"");
+      const render=items=>formatNanoChat(items,state.model.metadata?.["tokenizer.chat_template"],ranges,state.decoder)+(state.graph.chat?.assistantPrefix??"");
       const sampling=samplingOptions(generationOptions);
       if(sampling.temperature&&!state.qwen35)throw Error("Sampling requires Qwen3.5");
       const maxTokens=generationOptions?.maxTokens ?? state.weights.chatLimit;

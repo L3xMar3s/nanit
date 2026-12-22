@@ -1,6 +1,6 @@
 # Nanit
 
-**Run Qwen3.5 in the browser with WebGPU or WebAssembly.**
+**Run compatible GGUF language models in the browser with WebGPU or WebAssembly.**
 
 [Playground](https://nanit.thefridaylabs.com/playground) · [Documentation](https://nanit.thefridaylabs.com/docs) · [Models](https://huggingface.co/LexMares/Nanit-Qwen3.5-GGUF) · [GitHub](https://github.com/L3xMar3s/nanit)
 
@@ -38,6 +38,12 @@ try {
 ~~~
 
 For a chat app, keep the loader alive across turns. Pass the conversation history with each request and call `engine.cancel()` to interrupt generation. Dispose the loader when leaving the app.
+
+## Load another architecture
+
+Pass a single GGUF v3 file or URL. Nanit reads the architecture, tensor directory, attention geometry, tokenizer and chat markers from the file. The same executor supports dense Llama-style attention and the hybrid Qwen3.5 graph. Unsupported operators, codecs and templates can still prevent loading. A GGUF extension alone does not establish compatibility.
+
+Tested text checkpoints include [Llama 3.2 1B Instruct](https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/blob/main/Llama-3.2-1B-Instruct-Q4_0.gguf), [SmolLM2 360M Instruct](https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/blob/main/SmolLM2-360M-Instruct-Q4_0.gguf), and [Qwen3 0.6B](https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF/blob/main/Qwen_Qwen3-0.6B-Q4_0.gguf). Use plain chat for Llama 3. The ChatML tools API requires a compatible model. CPU execution remains limited to 2B parameters.
 
 ## Choose a model
 

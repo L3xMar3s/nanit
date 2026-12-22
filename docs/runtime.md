@@ -1,8 +1,8 @@
 # Nanit runtime reference
 
-## Qwen3.5 GGUF
+## Single-file GGUF
 
-Use a single-file Qwen3.5 text model. The tested presets use Q4_0. Pass a File or a URL.
+Use a supported single-file text model with byte-level BPE and a recognized chat format. See the README for tested checkpoints. The tested presets use Q4_0. Pass a File or a URL.
 The loader detects the container from its header and uses the model tensor directory.
 Read diagnostics from the result of load(). The default context is at most 4096 tokens.
 The browser cache for HTTP weights requires a strong ETag and readable Content-Range.
@@ -159,7 +159,7 @@ For diagnostics only, `profileStages: true` requests timestamp-query support and
 ## Backend selection
 
 `engine.load(url, {backend: "auto"})` is the default. WebGPU runs first.
-For dense Qwen3.5 GGUF and preserved Nano models, a GPU initialization
+For supported dense GGUF and preserved Nano models, a GPU initialization
 failure can start a dedicated WASM worker. Inspect `model.backend` and
 `model.fallbackReason`. Invalid model files and failed downloads are not retried.
 A partially streamed answer is never replayed on another backend.

@@ -115,11 +115,11 @@ export async function loadCpu(model,options,signal,assets){
   checkCpuModel(model);
   const file=ggufView(model);
   const small=navigator.deviceMemory!=null && navigator.deviceMemory<=4;
-  const context=options.context??Math.min(small?1024:2048,model.metadata["qwen35.context_length"]);
+  const context=options.context??Math.min(small?1024:2048,model.metadata[model.metadata["general.architecture"]+".context_length"]);
   const cores=navigator.hardwareConcurrency||1;
   const threads=options.cpuThreads??Math.min(small?4:8,Math.max(1,cores-1));
   if(!Number.isSafeInteger(threads)||threads<1||threads>cores)throw Error("Invalid cpuThreads");
-  if(!Number.isSafeInteger(context)||context<1||context>model.metadata["qwen35.context_length"])
+  if(!Number.isSafeInteger(context)||context<1||context>model.metadata[model.metadata["general.architecture"]+".context_length"])
     throw Error("Invalid WASM context");
   if(options.wasmBase){
     const base=new URL(options.wasmBase,location.origin);

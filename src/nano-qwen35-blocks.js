@@ -4,7 +4,7 @@ import {kernel} from "./nano-mixed-kernels.js";
 // Expose the standard v3 directory to the hybrid executor. Read whole rows,
 // including chunks of the tied vocabulary, without expanding weights on CPU.
 export function hybridBlocks(file,signal,moe=false){
-  if(!moe&&file.metadata?.["general.architecture"]!=="qwen35")throw Error("Expected Qwen3.5 metadata");
+  if(!moe&&!file.decoder&&file.metadata?.["general.architecture"]!=="qwen35")throw Error("Expected Qwen3.5 metadata");
   const tensors=new Map();
   const exact=file.manifest.quantization==="NANO_GGML_PRESERVED";
   for(const t of file.manifest.tensors){
@@ -27,7 +27,7 @@ export function hybridBlocks(file,signal,moe=false){
       continue;
     }
     const kind={NANO_A4B128:2,GGML_0_PRESERVED:0,GGML_30_PRESERVED:30}[t.encoding];
-    if(!Number.isInteger(kind))throw Error("Unsupported Qwen3.5 encoding: "+t.encoding+" "+t.name);
+    if(!Number.isInteger(kind))throw Error("Unsupported tensor encoding: "+t.encoding+" "+t.name);
     tensors.set(t.name,{name:t.name,dims,kind});
   }
   return {gguf:file.directGGUF?file:null,meta:file.metadata,tensors,format:exact?"NANO_GGML_PRESERVED":"NANO_A4B128",size:file.payloadBytes,

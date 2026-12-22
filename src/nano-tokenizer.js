@@ -9,6 +9,7 @@ export class NanoTokenizer {
     }
     this.tokens = tokens;
     this.qwen = metadata["tokenizer.ggml.pre"] === "qwen2";
+    this.llama = metadata["tokenizer.ggml.pre"] === "llama-bpe";
     this.ids = new Map(tokens.map((token, id) => [token, id]));
     this.specials = tokens.filter((token, id) => (metadata["tokenizer.ggml.token_type"]?.[id] === 3 || (this.qwen && metadata["tokenizer.ggml.token_type"]?.[id] === 4)) && token.length > 0).sort((a, b) => b.length - a.length);
     this.ranks = new Map(merges.map((merge, rank) => [merge, rank]));
@@ -47,13 +48,19 @@ export class NanoTokenizer {
   }
 
   encodeText(text) {
-    const pieces = text.match(this.qwen
+    const pieces = text.match(this.llama
+      ? /'s|'t|'re|'ve|'m|'ll|'d|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+/giu
+      : this.qwen
       ? /'s|'t|'re|'ve|'m|'ll|'d|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+/giu
       : /'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+/gu) || [];
     const result = [];
     const encoder=new TextEncoder();
     for (const piece of pieces) {
       const symbols = Array.from(encoder.encode(piece), (byte) => this.byteToChar[byte]);
+      if(this.llama){
+        const id=this.ids.get(symbols.join(""));
+        if(id!==undefined){result.push(id);continue;}
+      }
       if(symbols.length>256)mergeLongPiece(symbols,this.ranks);
       else while (symbols.length > 1) {
         let best = Infinity, at = -1;

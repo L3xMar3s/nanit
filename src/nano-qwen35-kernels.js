@@ -1,6 +1,6 @@
 import {kernel} from "./nano-mixed-kernels.js";
 
-export function hybridKernels({eps,dk,kv,heads,rotary,theta,groups,values,dim,conv,context,moe},fast=false,parallel=false,unrollAttention=false) {
+export function hybridKernels({eps,dk,kv,heads,rotary,theta,groups,values,dim,conv,context,plain,decoder},fast=false,parallel=false,unrollAttention=false) {
   const offset=groups*dim;
   const scale=1/Math.sqrt(dk);
   // One state row per value component. The recurrent matrix stays on device.
@@ -44,26 +44,31 @@ export function hybridKernels({eps,dk,kv,heads,rotary,theta,groups,values,dim,co
     let v=X[i];let s=inverseSqrt(sum128(v*v,l)/128.+${eps});
     Y[i]=v*s*W[l]*Z[i]*sigmoid(Z[i]);`);
 
-  // Text M-RoPE: all three axes have the same position, using split halves.
-  const makeRope=shadow=>kernel("Q:f K:f V:f Wq:f Wk:f S:u Out:w Cache:w",`
+  // Compile out unused norm weights and select the GGUF pair layout once.
+  const normQK=decoder?.normalized??true;
+  const adjacent=decoder?.adjacent;
+  const ropeBindings=normQK?"Wq:f Wk:f ":decoder?.factors?"Freq:f ":"";
+  const makeRope=shadow=>kernel("Q:f K:f V:f "+ropeBindings+"S:u Out:w Cache:w",`
     let isQ=h<${heads}u;
     let d=${dk}u;let halfR=${rotary/2}u;
-    let base=select((h-${heads}u)*d,h*d*${moe?.plain?1:2}u,isQ);
-    var total=0.;
+    let base=select((h-${heads}u)*d,h*d*${plain?1:2}u,isQ);
+${normQK?`    var total=0.;
     for(var j=l;j<d;j+=128u){
       var val=0.;if(isQ){val=Q[base+j];}else{val=K[base+j];}
       total+=val*val;
     }
     let s=inverseSqrt(sum128(total,l)/f32(d)+${eps});
+`:"let s=1.0;"}
     let pos=S[0]+S[1];let absolute=${shadow?"S[2]":"pos"};
     for(var j=l;j<d;j+=128u){
-      let pair=(j+halfR)%${rotary}u;
+      let pair=${adjacent?"j^1u":`(j+halfR)%${rotary}u`};
       var v=0.;var b=0.;
-      if(isQ){v=Q[base+j]*Wq[j];b=Q[base+pair]*Wq[pair];}
-      else{v=K[base+j]*Wk[j];b=K[base+pair]*Wk[pair];}
+      if(isQ){v=Q[base+j]${normQK?"*Wq[j]":""};b=Q[base+pair]${normQK?"*Wq[pair]":""};}
+      else{v=K[base+j]${normQK?"*Wk[j]":""};b=K[base+pair]${normQK?"*Wk[pair]":""};}
       if(j<${rotary}u){
-        let a=f32(absolute)*pow(${theta}.0,-f32(j%halfR)/f32(halfR));
-        v=v*cos(a)+select(b,-b,j<halfR)*sin(a);
+        let freqIndex=${adjacent?"j/2u":"j%halfR"};
+        let a=f32(absolute)*pow(f32(${theta}),-f32(freqIndex)/f32(halfR))${decoder?.factors?"/Freq[freqIndex]":""};
+        v=v*cos(a)+select(b,-b,${adjacent?"j%2u==0u":"j<halfR"})*sin(a);
       }
       if(isQ){Out[h*d+j]=v*s;}
       else{
@@ -87,7 +92,7 @@ export function hybridKernels({eps,dk,kv,heads,rotary,theta,groups,values,dim,co
       ${lanes.map(i=>`let a${i}=${prob("t+"+i+"u")};let b${i}=${value("t+"+i+"u")};`).join("\n")}
       ${lanes.map(i=>`v+=a${i}*b${i};`).join("\n")}
     }`:"";
-  const attention=kernel((local?"T:f":"T:w")+(moe?.plain?" Cache:f S:u Y:w":" Cache:f Q:f S:u Y:w"),`
+  const attention=kernel((local?"T:f":"T:w")+(plain?" Cache:f S:u Y:w":" Cache:f Q:f S:u Y:w"),`
     let n=S[0]+S[1]+1u;var mx=-3.4e38;
     for(var j=l;j<n;j+=128u){mx=max(mx,T[j*${heads}u+h]);}
     scratch[l]=mx;workgroupBarrier();
@@ -107,7 +112,7 @@ export function hybridKernels({eps,dk,kv,heads,rotary,theta,groups,values,dim,co
       var t=0u;
       ${blocks}
       for(;t<n;t++){v+=${prob("t")}*${value("t")};}
-      Y[h*${dk}u+j]=v/z${moe?.plain?"":"*sigmoid(Q[(h*2u+1u)*"+dk+"u+j])"};
+      Y[h*${dk}u+j]=v/z${plain?"":"*sigmoid(Q[(h*2u+1u)*"+dk+"u+j])"};
     }`,local?`var<workgroup> probs:array<f32,${context}>;`:"");
   const reduce=final=>kernel(final?"X:f I:u S:uw":"X:f Y:w I:uw",`
     var best=-3.4e38;var id=0xffffffffu;

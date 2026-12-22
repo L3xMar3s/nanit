@@ -1,5 +1,5 @@
 import {isMoE} from "./nano-moe.js";
-import {ggmlLayouts as layouts,tensorShape} from "./nano-model-layout.js";
+import {ggmlLayouts as layouts,tensorShape,describeDecoder} from "./nano-model-layout.js";
 import {parseGGUF} from "./nano-mixed-reader.js";
 import {NanoV3ModelFile,BlobRangeSource,HttpRangeSource} from "./nano-v3-reader.js";
 
@@ -20,8 +20,9 @@ export async function openGGUF({file,url,options},signal,notify){
     }
   }
   const {meta,start}=header;
-  if((!isMoE(meta)&&meta["general.architecture"]!=="qwen35")||(meta["split.count"]??1)!==1)
-    throw Error("Direct GGUF requires a single Qwen3.5 text model");
+  if((meta["split.count"]??1)!==1)throw Error("Split GGUF files are not supported");
+  const decoder=!isMoE(meta)&&meta["general.architecture"]!=="qwen35"
+    ?describeDecoder(meta,new Map(header.tensors.map(t=>[t.name,t]))):null;
   const alignment=meta["general.alignment"]??32;
   if(!Number.isSafeInteger(alignment)||alignment<=0||alignment>4096||(alignment&(alignment-1))||
      !Number.isSafeInteger(start)||start<1||start>=source.size)throw Error("Invalid GGUF alignment");
@@ -56,6 +57,7 @@ export async function openGGUF({file,url,options},signal,notify){
   }
   const model=new NanoV3ModelFile(source,manifest,start,source.size-start);
   model.directGGUF=true;
+  model.decoder=decoder;
   if(!file&&options?.backend!=="wasm")
     await (await import("./nano-gguf-cache.js")).cacheGGUF(model,options);
   return model;
