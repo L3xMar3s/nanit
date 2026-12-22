@@ -10,10 +10,10 @@ Nanit is a browser inference SDK by [The Friday Labs](https://thefridaylabs.com/
 
 ## Quickstart
 
-Install the SDK from GitHub with npm. From your app directory, copy the runtime into a public folder so the browser can resolve the worker, shaders and metadata.
+Install [@thefridaylabs/nanit](https://www.npmjs.com/package/@thefridaylabs/nanit) from npm. From your app directory, copy the runtime into a public folder so the browser can resolve the worker, shaders and metadata.
 
 ~~~sh
-npm install https://github.com/L3xMar3s/nanit/archive/refs/tags/v0.6.1.tar.gz
+npm install @thefridaylabs/nanit
 node -e "require('node:fs').cpSync('node_modules/@thefridaylabs/nanit/src','public/nanit',{recursive:true})"
 ~~~
 
